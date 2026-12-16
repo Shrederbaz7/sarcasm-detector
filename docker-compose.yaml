@@ -1,0 +1,7 @@
+﻿services:
+  api:
+    image: sarcasm-detector:latest
+    container_name: sarcasm-detector
+    ports:
+      - "1234:1234"
+    restart: unless-stopped
