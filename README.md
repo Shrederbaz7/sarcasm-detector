@@ -89,6 +89,15 @@ Health check for orchestrators (Docker, Kubernetes).
   "model_loaded": true
 }
 ```
+## Screenshots
+
+### Swagger UI — POST /predict
+
+![Swagger UI с эндпоинтом /predict](docs/predict_endpoint.png)
+
+### Пример ответа сервиса
+
+![Ответ JSON с меткой sarcasm](docs/docsresponse_example_1.jpg)
 
 ## Project structure
 
@@ -113,7 +122,7 @@ sarcasm-detector/
 │       ├── tokenizer_config.json
 │       └── vocab.txt
 ├── docs/
-│   ├── swagger_endpoints.jpg
+│   ├── docsresponse_example_1.jpg
 │   └── predict_endpoint.png
 └── experiments/
     └── sarcasm_d.ipynb
