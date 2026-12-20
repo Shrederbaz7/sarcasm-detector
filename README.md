@@ -1,243 +1,264 @@
-﻿# Sarcasm Detection in News Headlines
 
-> ML microservice that classifies news headlines as sarcastic or real. API accepts text, returns class and probability.
+# Sarcasm Detection
 
-![Python](https://img.shields.io/badge/python-3.11-blue)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)
-![Docker](https://img.shields.io/badge/Docker-ready-2496ED)
-![Model](https://img.shields.io/badge/DistilBERT-macro--F1%200.928-yellow)
-![License](https://img.shields.io/badge/license-MIT-green)
+An ML service for classifying news headlines as sarcastic or genuine.
 
----
+## Objective
 
-## Table of Contents
-
-- [Problem Statement](#problem-statement)
-- [Data](#data)
-- [Architecture](#architecture)
-- [Methodology](#methodology)
-- [Results](#results)
-- [Model Selection](#model-selection)
-- [Installation](#installation)
-- [Usage](#usage)
-- [API](#api)
-- [Project Structure](#project-structure)
-- [Limitations](#limitations)
-- [TODO](#todo)
-
----
-
-## Problem Statement
-
-Sarcasm in headlines is a pragmatic signal (level of intent), not a lexical one (level of words). Classical bag-of-words methods (TF-IDF, term frequency inverse document frequency) miss paraphrase and inversion, so they cap near F1 0.74 on this task.
-
-Goal: ship a reproducible service with macro-F1 > 0.75 and CPU latency < 100 ms per request.
-
-## Data
-
-| Field | Value |
-|---|---|
-| Source | [News Headlines Dataset for Sarcasm Detection v2](https://www.kaggle.com/datasets/rmisra/news-headlines-dataset-for-sarcasm-detection) |
-| Rows | 28 503 headlines (after cleaning) |
-| Classes | 14 951 not_sarcasm (52.5%), 13 552 sarcasm (47.5%) |
-| Split | 22 802 train / 5 701 test (stratified, seed=42) |
-| Language | English (The Onion / HuffPost) |
-| Quality | no empty rows, no duplicates, labels cast to int |
-
-Class balance is near 50/50, so macro-F1 (mean F1 across classes, unweighted) is the correct metric; accuracy would be misleading on a balanced set.
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-    U[User / curl] -->|POST /predict text| API[FastAPI :1234]
-    API --> DET[src.detector.SarcasmDetector]
-    DET -->|load once at boot| W[(model.safetensors 268 MB)]
-    DET -->|distilbert-base-uncased| P[pipeline tokenize + forward + argmax]
-    P -->|label + probability| API
-    API --> U
-```
-
-Data flow: request arrives at FastAPI endpoint, `SarcasmDetector` (loaded once via `lifespan`) runs HuggingFace `pipeline` (tokenize, DistilBERT forward-pass, argmax), returns class + probability. Model weights (268 MB safetensors) are loaded into memory at startup (~2 s CPU), then each inference takes ~31 ms.
-
----
+Build a service with macro-F1 > 0.75 and latency < 100 ms on CPU.
 
 ## Methodology
 
-Four models, evaluated via 5-fold stratified OOF (out-of-fold, each fold trains on 4/5 and validates on 1/5; seed=7575 ensures reproducible splits across models). Metric: macro-F1 (mean F1 across classes, unweighted, correct for balanced 52.5/47.5 split).
+5 models were evaluated using 5-fold OOF (out-of-fold — training on 4/5, validation on 1/5, averaging), the macro-F1 metric (average F1 across classes, without weights — correct at a 52/47 balance). The final choice is based on the balance of quality and inference speed.
 
-| # | Model | Input features | Rationale |
-|---|---|---|---|
-| 1 | TF-IDF + Logistic Regression | TF-IDF bigrams + len + upper_ratio | Lexical baseline; fast, interpretable |
-| 2 | TF-IDF + CatBoost | same | Gradient boosting on sparse vector |
-| 3 | SentenceTransformer + Logistic Regression | paraphrase-multilingual-MiniLM-L12-v2 (384-dim) + len + upper_ratio | Contextual embeddings capture paraphrase |
-| 4 | Fine-tuned DistilBERT | raw headline, 64 tokens | Transformer fine-tuned on task; pragmatic signal |
 
-Shared preprocessing: lowercase, nltk tokenization, English stopwords (models 1-2 only). Models 3-4 take raw text, no manual tokenization.
+## Model
 
----
+Trained model weights: [sredZZ/sarcasm-detector-weights](https://huggingface.co/sredZZ/sarcasm-detector-weights)
+
 
 ## Results
 
-| Model | Macro-F1 | Latency (ms/req) | Throughput (req/s) |
-|---|---|---|---|
-| TF-IDF + LogReg | 0.738 | 1.74 | 575 |
-| TF-IDF + CatBoost | 0.731 | 14.52 | 69 |
-| ST + LogReg | 0.810 | 11.08 | 90 |
-| **DistilBERT** | **0.928** | **31.13** | **32** |
+<style>
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 20px 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+th, td {
+  border: 1px solid #999950;
+  padding: 12px 15px;
+  text-align: left;
+  transition: all 0.2s ease;
+  color: white;
+}
+th {
+  background: linear-gradient(135deg, #556832 0%, #556832 100%);
+  color: white;
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.9em;
+  letter-spacing: 0.5px;
+}
+tr:nth-child(even) {
+  background-color: #410b2e;
+}
+tr:hover {
+  background-color: #3b5e52;
+}
+td:hover {
+  background-color: #8e8334;
+  transform: scale(1.02);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  cursor: pointer;
+}
+.highlight {
+  background: linear-gradient(135deg, #325568 0%, #325568 100%);
+  color: white;
+  font-weight: bold;
+}
+.highlight:hover {
+  background: linear-gradient(135deg, #154715 0%, #154715 100%);
+}
+</style>
 
-DistilBERT outperforms the next best (ST+LogReg) by +0.12 F1. TF-IDF methods cap near 0.74 because sarcasm is a pragmatic signal (intent level), not a lexical one (word level), so bag-of-words misses paraphrase and inversion.
+<table>
+  <thead>
+    <tr>
+      <th>Model</th>
+      <th>Macro-F1</th>
+      <th>Latency (ms/req)</th>
+      <th>RPS</th>
+      <th>Selection</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>TF-IDF + LogReg</td>
+      <td>0.738</td>
+      <td>1.74</td>
+      <td>575</td>
+      <td>No (F1 < 0.75)</td>
+    </tr>
+    <tr>
+      <td>TF-IDF + CatBoost</td>
+      <td>0.731</td>
+      <td>14.52</td>
+      <td>69</td>
+      <td>No (F1 < 0.75)</td>
+    </tr>
+    <tr>
+      <td>ST + LogReg</td>
+      <td>0.810</td>
+      <td>11.08</td>
+      <td>90</td>
+      <td>No (+0.12 F1 to DistilBERT)</td>
+    </tr>
+    <tr class="highlight">
+      <td>DistilBERT</td>
+      <td>0.928</td>
+      <td>31.13</td>
+      <td>32</td>
+      <td>Yes</td>
+    </tr>
+  </tbody>
+</table>
 
----
+### Justification for the choice
 
-## Model Selection
+**DistilBERT** was chosen as the final model:
+- **Quality:** macro-F1 0.928 — +0.12 higher than the nearest competitor (ST+LogReg 0.810).
+- **Speed:** 31 ms/request on CPU = 32 RPS. Margin ×3–6 for a typical API load of 5–10 RPS.
+- **Alternatives rejected:**
+  - TF-IDF+LogReg (1.74 ms, F1 0.738): the speed is excellent, but the F1 is below the utility threshold (26% errors on balanced classes).
+  - ST+LogReg (11.08 ms, F1 0.810): 3 times faster than DistilBERT, but the sacrifice in quality is too great for the classification task.
 
-**Chosen: DistilBERT.** Justification:
-- Quality: +0.12 F1 over nearest competitor (ST+LogReg 0.810).
-- Speed: 31 ms/req on CPU = 32 RPS. Headroom x3-6 for typical API load of 5-10 RPS.
-- Alternative (TF-IDF+LogReg, 1.74 ms) rejected: F1 0.738, below usefulness threshold (26% errors on balanced classes).
-- Alternative (ST+LogReg, 0.810) rejected: +0.12 F1 gap is too large to trade for 3x speedup in a quality-sensitive task.
+## Launch
 
----
+### Requirements
 
-## Installation
+- Docker Desktop
+- 2 GB of free space (image ~1.8 GB)
 
-### Prerequisites
+## Quick Start
 
-- Docker Desktop 4.x+ (WSL2 backend on Windows, or native Linux/macOS)
-- 4 GB free RAM (image ~3 GB)
-
-### Run
-
+### 1. Clone the repo
 ```bash
-# Clone the repository
-git clone https://github.com/<username>/sarcasm-detector.git
+git clone https://github.com/sredZZ/sarcasm-detector.git
 cd sarcasm-detector
 
-# Download model weights (268 MB) into model/distilbert_sarcasm/
-# Required files: config.json, model.safetensors, tokenizer.json, tokenizer_config.json
+### Commands
 
-# Start the service
-docker compose up --build -d
+```bash
+# Building and running
+docker compose up --build
 
-# Verify
-curl -X POST http://localhost:1234/predict -H "Content-Type: application/json" -d "{\"text\": \"Area Woman Perfectly Happy With Her Husband's Boring Job\"}"
+# Stopping
+docker compose down
 ```
 
-Expected response:
-```json
-{"label": "sarcasm", "probability": 0.9986}
-```
+The service is available at: http://localhost:1234/docs
 
----
-
-## Usage
-
-### Python client
-
-```python
-import requests
-
-resp = requests.post(
-    "http://localhost:1234/predict",
-    json={"text": "Study Finds 9 Out Of 10 People Can't Tell When They're Being Sarcastic"},
-)
-print(resp.json())
-# {'label': 'sarcasm', 'probability': 0.9978}
-```
-
-### PowerShell (Windows)
-
-```powershell
-Invoke-RestMethod -Uri http://localhost:1234/predict -Method POST -ContentType "application/json" -Body '{"text": "Local Man Has Very Strong Opinion About Sandwich"}'
-```
-
----
-
-## API
+## API contract
 
 ### POST /predict
 
-| Field | Type | Constraint |
-|---|---|---|
-| `text` | string | 1..512 chars |
+Text classification.
 
 **Request:**
 ```json
-{"text": "Nation's Moms Urge Everyone To Just Calm Down"}
+{
+  "text": "Oh great, another meeting that could have been an email"
+}
 ```
 
 **Response 200:**
 ```json
-{"label": "sarcasm", "probability": 0.9941}
+{
+  "label": "sarcasm",
+  "probability": 0.9986
+}
 ```
 
-**Response 422 (validation error, empty text):**
+**Response 422** — invalid request (empty text).
+
+### GET /health
+
+Health check.
+
+**Response 200:**
 ```json
-{"detail": [{"loc": ["body", "text"], "msg": "String should have at least 1 character", "type": "string_too_short"}]}
+{
+  "status": "ok"
+}
 ```
 
-### Swagger UI
-
-Auto-generated OpenAPI documentation at `http://localhost:1234/docs` after service start. Supports interactive request testing via "Try it out" button.
-
-![Swagger UI](docs/swagger_predict.png)
-
-![Swagger Response](docs/swagger_response.png)
-
----
-
-## Project Structure
+## Project structure
 
 ```
-sarcasm-detector/
-├── src/
-│   ├── __init__.py
-│   └── detector.py              # SarcasmDetector class: load weights, inference
-├── model/
-│   └── distilbert_sarcasm/      # DistilBERT weights (268 MB, excluded from git)
-│       ├── config.json
-│       ├── model.safetensors
-│       ├── tokenizer.json
-│       └── tokenizer_config.json
-├── docs/
-│   ├── swagger_predict.png      # Screenshot: POST /predict form
-│   └── swagger_response.png     # Screenshot: 200 response body
-├── main.py                      # FastAPI app: /predict endpoint, lifespan
-├── requirements.txt             # Pinned dependencies
-├── Dockerfile                   # python:3.11-slim + deps + code + weights
-├── docker-compose.yaml          # Service: port 1234, restart unless-stopped
-├── .dockerignore                # Exclude checkpoints, venv from build context
-├── .gitignore                   # Exclude model/, .venv/, __pycache__
-└── README.md
+sarcasm-detector
+|   .dockerignore
+|   .gitignore
+|   docker-compose.yaml
+|   Dockerfile
+|   main.py
+|   README.md
+|   requirements-no-torch.txt
+|
+|---docs
+|       docsresponse_example_1.jpg
+|       predict_endpoint.png
+|
+|---experiments
+|       sarcasm_d.ipynb
+|
+|---model
+|   \---distilbert_sarcasm
+|           config.json
+|           model.safetensors
+|           tokenizer.json
+|           tokenizer_config.json
+|           vocab.txt
+|
+\---src
+        detector.py
+        __init__.py
+    
 ```
 
----
+## Technologies
 
-## Limitations
+- **Python 3.11** — implementation language
+- **FastAPI + Uvicorn** — web framework and ASGI server
+- **HuggingFace Transformers** — library for working with transformers
+- **DistilBERT** — a lightweight version of BERT (67 MB, fast inference)
+- **Docker** — containerization for reproducibility
 
-| Aspect | Detail |
-|---|---|
-| Domain | Trained on news headlines (The Onion / HuffPost). Degrades on conversational sarcasm (tweets, comments) |
-| Language | English only. Multilingual requires model swap (e.g. xlm-roberta-base) |
-| Input length | Truncated to 64 tokens (~15 words). Long articles lose context |
-| GPU | Inference on CPU (31 ms/req). GPU acceleration via device=0 in detector.py + --gpus all in compose |
-| Concurrency | Single-worker uvicorn (~32 RPS). Scale via --workers N or async batching |
+## Model limitations
 
----
+<style>
+.limitations-table th {
+  background: linear-gradient(135deg, #2e410b 0%, #2e410b 100%);
+}
+.limitations-table td:hover {
+  background-color: #0b4139;
+}
+</style>
 
-## TODO
+<table class="limitations-table">
+  <thead>
+    <tr>
+      <th>Aspect</th>
+      <th>Limitation</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Domain</td>
+      <td>Trained on news headlines (The Onion / HuffPost). Degrades on colloquial sarcasm (comments, tweets)</td>
+    </tr>
+    <tr>
+      <td>Language</td>
+      <td>English only. Multilingualism requires model replacement (e.g. xlm-roberta-base)</td>
+    </tr>
+    <tr>
+      <td>Input length</td>
+      <td>Pruning to 64 tokens (~15 words). Long texts (articles) lose their context</td>
+    </tr>
+    <tr>
+      <td>GPU</td>
+      <td>CPU inference (31 ms/request). GPU acceleration is possible via <code>device=0</code> in detector.py</td>
+    </tr>
+  </tbody>
+</table>
 
-- [ ] Add GET /health endpoint for container orchestration probes
-- [ ] Redis cache for repeated queries to reduce p95 latency
-- [ ] A/B test: DistilBERT vs TinyDistilBERT on production traffic
-- [ ] Multilingual support: swap to xlm-roberta-base, retrain on parallel corpus
-- [ ] Batch inference endpoint POST /predict/batch for throughput optimization
+## What can be improved for the future (sometime later)
 
----
+- Add caching for frequent requests (Redis) to reduce p95 latency.
+- A/B testing: compare DistilBERT with a lighter model (tinydistilbert) on production traffic.
+- Multilingual support: replace the model with `xlm-roberta-base`, fine‑tune on a parallel corpus.
 
-## License
+## Author
 
-MIT
+[sredZZ](https://huggingface.co/sredZZ)
