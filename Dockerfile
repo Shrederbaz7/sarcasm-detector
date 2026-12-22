@@ -2,8 +2,8 @@
 
 WORKDIR /app
 
-COPY requirements-no-torch.txt .
-RUN pip install --no-cache-dir -r requirements-no-torch.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/ ./src/
 COPY main.py .

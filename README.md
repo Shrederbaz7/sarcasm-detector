@@ -1,4 +1,4 @@
-# Sarcasm Detection
+﻿# Sarcasm Detection
 
 An ML service for classifying news headlines as sarcastic or genuine.
 
@@ -18,10 +18,10 @@ Trained model weights: [sredZZ/sarcasm-detector-weights](https://huggingface.co/
 
 | Model | Macro-F1 | Latency (ms/req) | RPS (requests per second) | Selection |
 |---|---|---|---|---|
-| TF-IDF + LogReg | 0.738 | 1.74 | 575 |  No (F1 < 0.75) |
-| TF-IDF + CatBoost | 0.731 | 14.52 | 69 |  No (F1 < 0.75) |
-| ST + LogReg | 0.810 | 11.08 | 90 |  No (+0.12 F1 to DistilBERT) |
-| **DistilBERT** | **0.928** | **31.13** | **32** |  **Yes** |
+| TF-IDF + LogReg | 0.738 | 1.74 | 575 | No (F1 < 0.75) |
+| TF-IDF + CatBoost | 0.731 | 14.52 | 69 | No (F1 < 0.75) |
+| ST + LogReg | 0.810 | 11.08 | 90 | No (+0.12 F1 to DistilBERT) |
+| **DistilBERT** | **0.928** | **31.13** | **32** | **Yes** |
 
 ### Justification for the choice
 
@@ -46,7 +46,7 @@ Trained model weights: [sredZZ/sarcasm-detector-weights](https://huggingface.co/
 git clone https://github.com/Shrederbaz7/sarcasm-detector.git
 cd sarcasm-detector
 
-# 2. Build and run
+# 2. Build and run (weights are downloaded automatically during build)
 docker compose up --build
 
 # 3. Stop
@@ -89,15 +89,20 @@ Health check for orchestrators (Docker, Kubernetes).
   "model_loaded": true
 }
 ```
+
 ## Screenshots
 
-### Swagger UI — POST /predict
+### 1. Swagger UI — POST /predict
 
-![Swagger UI с эндпоинтом /predict](docs/predict_endpoint.png)
+Interactive OpenAPI documentation generated automatically by FastAPI from Pydantic models.
 
-### Пример ответа сервиса
+![Swagger UI — POST /predict](docs/predict_endpoint.png)
 
-![Ответ JSON с меткой sarcasm](docs/docsresponse_example_1.jpg)
+### 2. Service response example
+
+Example of a `200 OK` response for a sarcastic headline.
+
+![Service response — label sarcasm, probability 0.9986](docs/docsresponse_example_1.jpg)
 
 ## Project structure
 
@@ -108,13 +113,14 @@ sarcasm-detector/
 ├── docker-compose.yaml
 ├── Dockerfile
 ├── README.md
-├── requirements-no-torch.txt
-├── download_weights.py
-├── main.py
+├── requirements.txt          # runtime dependencies (service only)
+├── requirements-dev.txt      # dev dependencies (includes notebook libs)
+├── download_weights.py       # downloads model weights from HuggingFace at build time
+├── main.py                   # FastAPI application
 ├── src/
 │   ├── __init__.py
-│   └── detector.py
-├── model/
+│   └── detector.py           # SarcasmDetector class (model loading + inference)
+├── model/                    # (created during Docker build, not committed to Git)
 │   └── distilbert_sarcasm/
 │       ├── config.json
 │       ├── model.safetensors
@@ -124,8 +130,12 @@ sarcasm-detector/
 ├── docs/
 │   ├── docsresponse_example_1.jpg
 │   └── predict_endpoint.png
+├── tests/
+│   ├── __init__.py
+│   ├── test_detector.py      # unit tests with mocked pipeline
+│   └── test_api.py           # integration tests (optional)
 └── experiments/
-    └── sarcasm_d.ipynb
+    └── sarcasm_d.ipynb       # Jupyter notebook with EDA and model training
 ```
 
 ## Technologies
@@ -135,6 +145,7 @@ sarcasm-detector/
 - **HuggingFace Transformers** — library for working with transformers
 - **DistilBERT** — a lightweight version of BERT (67 MB, fast inference)
 - **Docker** — containerization for reproducibility
+- **pytest + httpx** — testing framework
 
 ## Model limitations
 
@@ -145,10 +156,15 @@ sarcasm-detector/
 | Input length | Pruning to 64 tokens (~15 words). Long texts (articles) lose their context |
 | GPU | CPU inference (31 ms/request). GPU acceleration is possible via `device=0` in `detector.py` |
 
+## What can be improved
+
+- Add caching for frequent requests (Redis) to reduce p95 latency.
+- A/B testing: compare DistilBERT with a lighter model (tinydistilbert) on production traffic.
+- Multilingual support: replace the model with `xlm-roberta-base`, fine-tune on a parallel corpus.
+- Add CI/CD pipeline (GitHub Actions) for automated testing and Docker image building.
 
 ## Author
 
-[sredZZ](https://huggingface.co/sredZZ)
-
-
-
+**Smirnova Natalia**
+- GitHub: [Shrederbaz7](https://github.com/Shrederbaz7)
+- HuggingFace: [sredZZ](https://huggingface.co/sredZZ)

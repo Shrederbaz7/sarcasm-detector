@@ -1,0 +1,15 @@
+﻿-r requirements.txt
+
+sentence-transformers==3.3.1
+numpy
+pandas>=2.2.3
+scikit-learn>=1.6.0
+catboost==1.2.7
+nltk==3.9.1
+matplotlib
+seaborn
+datasets
+
+# Тестирование
+pytest>=7.4.0
+httpx>=0.25.0

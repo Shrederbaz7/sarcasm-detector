@@ -7,7 +7,10 @@ logger = logging.getLogger(__name__)
 
 LABEL_MAP = {0: "not_sarcasm", 1: "sarcasm"}
 
+
 class SarcasmDetector:
+    """Загрузка весов DistilBERT и инференс сарказма."""
+
     def __init__(self, model_path: str) -> None:
         logger.info(f"Loading model from {model_path}")
         self._pipe = pipeline(
